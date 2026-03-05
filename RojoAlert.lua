@@ -53,6 +53,8 @@ local bg            -- backdrop
 local isWearingRO = false
 local isInGroup   = false
 
+local isTestMode = false
+
 local state = {
     buffActive     = false,
     buffEndTime    = 0,
@@ -113,6 +115,7 @@ local function SetMovable(movable)
 end
 
 local function ShouldSuppress()
+    if isTestMode then return false end
     return sv.hideWhenSolo and not isInGroup
 end
 
@@ -291,6 +294,36 @@ local function OnMoveStop()
 end
 
 ---------------------------------------------------------------------------
+-- Test mode
+---------------------------------------------------------------------------
+
+local TEST_BUFF_DURATION = 4   -- seconds of simulated buff
+local TEST_CD_DURATION   = 8   -- seconds of simulated total cooldown
+
+local function RunTestMode()
+    if isTestMode then
+        d("|cFFFF00[RojoAlert]|r Test already running.")
+        return
+    end
+    isTestMode = true
+    d("|cFFFF00[RojoAlert]|r Test mode started - simulating a full proc cycle.")
+
+    local now = GetFrameTimeSeconds()
+    state.buffActive      = true
+    state.buffEndTime     = now + TEST_BUFF_DURATION
+    state.cooldownEndTime = now + TEST_CD_DURATION
+    state.alertFired      = false
+    state.readyShown      = false
+    StartUpdateLoop()
+
+    -- End test mode after cycle completes + ready display time
+    zo_callLater(function()
+        isTestMode = false
+        d("|cFFFF00[RojoAlert]|r Test mode finished.")
+    end, (TEST_CD_DURATION + 6) * 1000)
+end
+
+---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
 
@@ -304,10 +337,13 @@ local function OnSlashCommand(args)
         sv.locked = true
         SetMovable(false)
         d("|cFFFF00[RojoAlert]|r Indicator locked.")
+    elseif cmd == "test" then
+        RunTestMode()
     else
         d("|cFFFF00[RojoAlert]|r Commands:")
         d("  /ra unlock  - Unlock indicator for dragging")
         d("  /ra lock    - Lock indicator in place")
+        d("  /ra test    - Simulate a proc cycle for preview")
         d("  Settings available in: Settings > Addons > RojoAlert")
     end
 end
