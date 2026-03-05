@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create addon folder structure
+        run: |
+          mkdir -p RojoAlert
+          cp RojoAlert.lua RojoAlert/
+          cp RojoAlert.txt RojoAlert/
+          cp RojoAlert.xml RojoAlert/
+          cp README.md RojoAlert/
+
+      - name: Create zip
+        run: zip -r RojoAlert.zip RojoAlert
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: RojoAlert.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
