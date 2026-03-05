@@ -42,6 +42,7 @@ local defaults = {
     scale          = 1.0,
     alertSound     = "Champion Points Committed",
     hideWhenSolo   = true,
+    combatOnly     = false,
 }
 
 -- Runtime state
@@ -52,8 +53,8 @@ local bg            -- backdrop
 
 local isWearingRO = false
 local isInGroup   = false
-
-local isTestMode = false
+local isInCombat  = false
+local isTestMode  = false
 
 local state = {
     buffActive     = false,
@@ -116,7 +117,9 @@ end
 
 local function ShouldSuppress()
     if isTestMode then return false end
-    return sv.hideWhenSolo and not isInGroup
+    if sv.hideWhenSolo and not isInGroup then return true end
+    if sv.combatOnly and not isInCombat then return true end
+    return false
 end
 
 local function UpdateDisplay(text, color)
@@ -412,6 +415,17 @@ local function BuildSettingsMenu()
             default = defaults.hideWhenSolo,
         },
         {
+            type = "checkbox",
+            name = "Combat Only",
+            tooltip = "Only show the indicator while in combat.",
+            getFunc = function() return sv.combatOnly end,
+            setFunc = function(value)
+                sv.combatOnly = value
+                if value and ShouldSuppress() then HideDisplay() end
+            end,
+            default = defaults.combatOnly,
+        },
+        {
             type = "slider",
             name = "Alert Threshold (seconds)",
             tooltip = "How many seconds before cooldown expiry to trigger the alert.",
@@ -489,6 +503,13 @@ local function OnAddonLoaded(_, addonName)
     EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_EFFECT_CHANGED, OnEffectChanged)
     EVENT_MANAGER:AddFilterForEvent(ADDON_NAME, EVENT_EFFECT_CHANGED,
         REGISTER_FILTER_UNIT_TAG, "player")
+
+    -- Track combat state
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Combat", EVENT_PLAYER_COMBAT_STATE,
+        function(_, inCombat)
+            isInCombat = inCombat
+            if not inCombat and ShouldSuppress() then HideDisplay() end
+        end)
 
     -- Track group join/leave
     EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Group", EVENT_GROUP_MEMBER_JOINED,
