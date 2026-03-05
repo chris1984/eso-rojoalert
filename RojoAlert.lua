@@ -172,7 +172,13 @@ local function OnUpdate()
     if state.buffActive then
         local remaining = state.buffEndTime - now
         if remaining > 0 then
-            UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), COLOR_ACTIVE)
+            local cdRemaining = state.cooldownEndTime - now
+            if cdRemaining > 0 then
+                UpdateDisplay(string.format("RO ACTIVE: %.1fs | CD: %.1fs", remaining, cdRemaining), COLOR_ACTIVE)
+            else
+                UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), COLOR_ACTIVE)
+            end
+            control:SetAlpha(1.0)
             return
         else
             state.buffActive = false

@@ -1,7 +1,7 @@
 <GuiXml>
     <Controls>
         <TopLevelControl name="RojoAlertIndicator" hidden="true" movable="false" mouseEnabled="false" clampedToScreen="true" layer="OVERLAY" level="10">
-            <Dimensions x="220" y="40" />
+            <Dimensions x="300" y="40" />
             <Anchor point="CENTER" relativeTo="GuiRoot" relativePoint="CENTER" offsetX="0" offsetY="-200" />
 
             <Controls>
