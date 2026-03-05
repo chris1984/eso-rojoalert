@@ -41,6 +41,7 @@ local defaults = {
     alertThreshold = 3,
     scale          = 1.0,
     alertSound     = "Champion Points Committed",
+    hideWhenSolo   = true,
 }
 
 -- Runtime state
@@ -50,6 +51,7 @@ local label         -- text label
 local bg            -- backdrop
 
 local isWearingRO = false
+local isInGroup   = false
 
 local state = {
     buffActive     = false,
@@ -85,6 +87,14 @@ local function CheckWearingRO()
 end
 
 ---------------------------------------------------------------------------
+-- Group check
+---------------------------------------------------------------------------
+
+local function CheckInGroup()
+    isInGroup = IsUnitGrouped("player")
+end
+
+---------------------------------------------------------------------------
 -- UI helpers
 ---------------------------------------------------------------------------
 
@@ -102,8 +112,12 @@ local function SetMovable(movable)
     control:SetMouseEnabled(movable)
 end
 
+local function ShouldSuppress()
+    return sv.hideWhenSolo and not isInGroup
+end
+
 local function UpdateDisplay(text, color)
-    if not sv.visualEnabled then
+    if not sv.visualEnabled or ShouldSuppress() then
         control:SetHidden(true)
         return
     end
@@ -121,7 +135,7 @@ end
 ---------------------------------------------------------------------------
 
 local function PlayAlertSound()
-    if sv.soundEnabled then
+    if sv.soundEnabled and not ShouldSuppress() then
         local sound = SOUND_MAP[sv.alertSound] or SOUNDS.CHAMPION_POINTS_COMMITTED
         PlaySound(sound)
     end
@@ -322,6 +336,17 @@ local function BuildSettingsMenu()
             default = defaults.visualEnabled,
         },
         {
+            type = "checkbox",
+            name = "Hide When Solo",
+            tooltip = "Hide the indicator when you are not in a group (RO is a group set).",
+            getFunc = function() return sv.hideWhenSolo end,
+            setFunc = function(value)
+                sv.hideWhenSolo = value
+                if value and ShouldSuppress() then HideDisplay() end
+            end,
+            default = defaults.hideWhenSolo,
+        },
+        {
             type = "slider",
             name = "Alert Threshold (seconds)",
             tooltip = "How many seconds before cooldown expiry to trigger the alert.",
@@ -400,6 +425,15 @@ local function OnAddonLoaded(_, addonName)
     EVENT_MANAGER:AddFilterForEvent(ADDON_NAME, EVENT_EFFECT_CHANGED,
         REGISTER_FILTER_UNIT_TAG, "player")
 
+    -- Track group join/leave
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Group", EVENT_GROUP_MEMBER_JOINED,
+        function() CheckInGroup() end)
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_GroupLeft", EVENT_GROUP_MEMBER_LEFT,
+        function()
+            CheckInGroup()
+            if ShouldSuppress() then HideDisplay() end
+        end)
+
     -- Re-check set when equipment changes
     EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Equip", EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
         function(_, bagId)
@@ -413,6 +447,7 @@ local function OnAddonLoaded(_, addonName)
         function()
             EVENT_MANAGER:UnregisterForEvent(ADDON_NAME .. "_Activate", EVENT_PLAYER_ACTIVATED)
             CheckWearingRO()
+            CheckInGroup()
             ScanExistingBuffs()
         end)
 
