@@ -128,6 +128,22 @@ end
 
 local function HideDisplay()
     control:SetHidden(true)
+    control:SetAlpha(1.0)
+end
+
+---------------------------------------------------------------------------
+-- Pulse animation
+---------------------------------------------------------------------------
+
+local PULSE_SPEED = 4 -- cycles per second
+local PULSE_MIN_ALPHA = 0.3
+local PULSE_MAX_ALPHA = 1.0
+
+local function GetPulseAlpha()
+    local t = GetFrameTimeSeconds() * PULSE_SPEED * math.pi * 2
+    -- Oscillate between min and max alpha
+    local range = PULSE_MAX_ALPHA - PULSE_MIN_ALPHA
+    return PULSE_MIN_ALPHA + (math.sin(t) * 0.5 + 0.5) * range
 end
 
 ---------------------------------------------------------------------------
@@ -172,8 +188,15 @@ local function OnUpdate()
                 state.alertFired = true
                 PlayAlertSound()
             end
-            local color = remaining <= sv.alertThreshold and COLOR_ALERT or COLOR_COOLDOWN
+            local inAlert = remaining <= sv.alertThreshold
+            local color = inAlert and COLOR_ALERT or COLOR_COOLDOWN
             UpdateDisplay(string.format("RO CD: %.1fs", remaining), color)
+            -- Pulse the control alpha during alert phase
+            if inAlert then
+                control:SetAlpha(GetPulseAlpha())
+            else
+                control:SetAlpha(1.0)
+            end
             return
         end
 
