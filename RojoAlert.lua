@@ -46,6 +46,7 @@ local defaults = {
     hideWhenSolo    = true,
     combatOnly      = false,
     showProgressBar = true,
+    firstRun        = true,
     colorActive     = {0.2, 1.0, 0.2, 1},
     colorCooldown   = {1.0, 0.8, 0.0, 1},
     colorAlert      = {1.0, 0.3, 0.0, 1},
@@ -589,6 +590,15 @@ local function OnAddonLoaded(_, addonName)
     label   = RojoAlertIndicatorLabel
     bg      = RojoAlertIndicatorBG
     bar     = RojoAlertIndicatorBar
+
+    -- First-run welcome message
+    if sv.firstRun then
+        sv.firstRun = false
+        zo_callLater(function()
+            d("|cFF6600Rojo|cFFFFFFAlert|r installed! Use |c00FFFF/ra test|r to preview the indicator, |c00FFFF/ra unlock|r to reposition it.")
+            d("|cFF6600Rojo|cFFFFFFAlert|r Settings available in: Settings > Addons > RojoAlert")
+        end, 3000)
+    end
 
     -- Apply saved settings
     ApplyPosition()
