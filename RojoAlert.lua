@@ -6,6 +6,25 @@ local RO_SET_NAME    = "Roaring Opportunist"
 local RO_COOLDOWN_DURATION = 22 -- seconds
 local RO_MAX_BUFF_DURATION = 12 -- max buff duration (cap for display)
 
+-- Available alert sounds
+local SOUND_CHOICES = {
+    "Champion Points Committed",
+    "Quest Completed",
+    "Skill Gained",
+    "Level Up Reward",
+    "Duel Start",
+    "New Notification",
+}
+
+local SOUND_MAP = {
+    ["Champion Points Committed"] = SOUNDS.CHAMPION_POINTS_COMMITTED,
+    ["Quest Completed"]           = SOUNDS.QUEST_COMPLETED,
+    ["Skill Gained"]              = SOUNDS.SKILL_GAINED,
+    ["Level Up Reward"]           = SOUNDS.LEVEL_UP_REWARD,
+    ["Duel Start"]                = SOUNDS.DUEL_START,
+    ["New Notification"]          = SOUNDS.NEW_NOTIFICATION,
+}
+
 -- Colors (r, g, b, a)
 local COLOR_ACTIVE    = {0.2, 1.0, 0.2, 1}  -- Green
 local COLOR_COOLDOWN  = {1.0, 0.8, 0.0, 1}  -- Yellow
@@ -21,6 +40,7 @@ local defaults = {
     visualEnabled  = true,
     alertThreshold = 3,
     scale          = 1.0,
+    alertSound     = "Champion Points Committed",
 }
 
 -- Runtime state
@@ -102,7 +122,8 @@ end
 
 local function PlayAlertSound()
     if sv.soundEnabled then
-        PlaySound(SOUNDS.CHAMPION_POINTS_COMMITTED)
+        local sound = SOUND_MAP[sv.alertSound] or SOUNDS.CHAMPION_POINTS_COMMITTED
+        PlaySound(sound)
     end
 end
 
@@ -273,6 +294,21 @@ local function BuildSettingsMenu()
             getFunc = function() return sv.soundEnabled end,
             setFunc = function(value) sv.soundEnabled = value end,
             default = defaults.soundEnabled,
+        },
+        {
+            type = "dropdown",
+            name = "Alert Sound",
+            tooltip = "Choose which sound to play for alerts.",
+            choices = SOUND_CHOICES,
+            getFunc = function() return sv.alertSound end,
+            setFunc = function(value)
+                sv.alertSound = value
+                -- Preview the sound on selection
+                local sound = SOUND_MAP[value]
+                if sound then PlaySound(sound) end
+            end,
+            default = defaults.alertSound,
+            disabled = function() return not sv.soundEnabled end,
         },
         {
             type = "checkbox",
