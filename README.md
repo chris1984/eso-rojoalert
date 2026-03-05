@@ -1,4 +1,7 @@
 # RojoAlert
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/e6d8794e-cd83-4e65-ad81-7c912291e1d2" width="250" />
+</p>
 
 An Elder Scrolls Online addon that tracks your **Roaring Opportunist** set's internal cooldown and alerts you when it's ready to proc again.
 
