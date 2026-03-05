@@ -1,0 +1,390 @@
+local ADDON_NAME = "RojoAlert"
+
+-- Roaring Opportunist constants
+local RO_BUFF_NAME   = "Major Slayer"
+local RO_SET_NAME    = "Roaring Opportunist"
+local RO_COOLDOWN_DURATION = 22 -- seconds
+local RO_MAX_BUFF_DURATION = 12 -- max buff duration (cap for display)
+
+-- Colors (r, g, b, a)
+local COLOR_ACTIVE    = {0.2, 1.0, 0.2, 1}  -- Green
+local COLOR_COOLDOWN  = {1.0, 0.8, 0.0, 1}  -- Yellow
+local COLOR_ALERT     = {1.0, 0.3, 0.0, 1}  -- Orange
+local COLOR_READY     = {0.0, 1.0, 1.0, 1}  -- Cyan
+
+-- Saved variable defaults
+local defaults = {
+    posX           = 0,
+    posY           = -200,
+    locked         = true,
+    soundEnabled   = true,
+    visualEnabled  = true,
+    alertThreshold = 3,
+    scale          = 1.0,
+}
+
+-- Runtime state
+local sv            -- saved variables
+local control       -- top-level UI control
+local label         -- text label
+local bg            -- backdrop
+
+local isWearingRO = false
+
+local state = {
+    buffActive     = false,
+    buffEndTime    = 0,
+    cooldownEndTime = 0,
+    alertFired     = false,
+    readyShown     = false,
+}
+
+---------------------------------------------------------------------------
+-- Equipment check: is Roaring Opportunist 5-piece active?
+---------------------------------------------------------------------------
+
+local EQUIP_SLOTS = {
+    EQUIP_SLOT_HEAD, EQUIP_SLOT_NECK, EQUIP_SLOT_CHEST, EQUIP_SLOT_SHOULDERS,
+    EQUIP_SLOT_MAIN_HAND, EQUIP_SLOT_OFF_HAND, EQUIP_SLOT_WAIST,
+    EQUIP_SLOT_LEGS, EQUIP_SLOT_FEET, EQUIP_SLOT_RING1, EQUIP_SLOT_RING2,
+    EQUIP_SLOT_HAND, EQUIP_SLOT_BACKUP_MAIN, EQUIP_SLOT_BACKUP_OFF,
+}
+
+local function CheckWearingRO()
+    for _, slot in ipairs(EQUIP_SLOTS) do
+        local itemLink = GetItemLink(BAG_WORN, slot)
+        if itemLink and itemLink ~= "" then
+            local hasSet, setName, _, numEquipped = GetItemLinkSetInfo(itemLink)
+            if hasSet and setName == RO_SET_NAME and numEquipped >= 5 then
+                isWearingRO = true
+                return
+            end
+        end
+    end
+    isWearingRO = false
+end
+
+---------------------------------------------------------------------------
+-- UI helpers
+---------------------------------------------------------------------------
+
+local function ApplyPosition()
+    control:ClearAnchors()
+    control:SetAnchor(CENTER, GuiRoot, CENTER, sv.posX, sv.posY)
+end
+
+local function ApplyScale()
+    control:SetScale(sv.scale)
+end
+
+local function SetMovable(movable)
+    control:SetMovable(movable)
+    control:SetMouseEnabled(movable)
+end
+
+local function UpdateDisplay(text, color)
+    if not sv.visualEnabled then
+        control:SetHidden(true)
+        return
+    end
+    label:SetText(text)
+    label:SetColor(unpack(color))
+    control:SetHidden(false)
+end
+
+local function HideDisplay()
+    control:SetHidden(true)
+end
+
+---------------------------------------------------------------------------
+-- Sound
+---------------------------------------------------------------------------
+
+local function PlayAlertSound()
+    if sv.soundEnabled then
+        PlaySound(SOUNDS.CHAMPION_POINTS_COMMITTED)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Update loop (runs at 100 ms while tracking)
+---------------------------------------------------------------------------
+
+local function StopUpdateLoop()
+    EVENT_MANAGER:UnregisterForUpdate(ADDON_NAME .. "_Update")
+end
+
+local function OnUpdate()
+    local now = GetFrameTimeSeconds()
+
+    -- Phase 1: buff is still active
+    if state.buffActive then
+        local remaining = state.buffEndTime - now
+        if remaining > 0 then
+            UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), COLOR_ACTIVE)
+            return
+        else
+            state.buffActive = false
+        end
+    end
+
+    -- Phase 2: cooldown ticking
+    if state.cooldownEndTime > 0 then
+        local remaining = state.cooldownEndTime - now
+        if remaining > 0 then
+            -- Fire alert once when crossing threshold
+            if remaining <= sv.alertThreshold and not state.alertFired then
+                state.alertFired = true
+                PlayAlertSound()
+            end
+            local color = remaining <= sv.alertThreshold and COLOR_ALERT or COLOR_COOLDOWN
+            UpdateDisplay(string.format("RO CD: %.1fs", remaining), color)
+            return
+        end
+
+        -- Cooldown just expired
+        state.cooldownEndTime = 0
+        if not state.readyShown then
+            state.readyShown = true
+            UpdateDisplay("RO: READY!", COLOR_READY)
+            PlayAlertSound()
+            zo_callLater(function()
+                if state.cooldownEndTime == 0 and not state.buffActive then
+                    HideDisplay()
+                end
+            end, 5000)
+        end
+        StopUpdateLoop()
+    end
+end
+
+local function StartUpdateLoop()
+    EVENT_MANAGER:UnregisterForUpdate(ADDON_NAME .. "_Update")
+    EVENT_MANAGER:RegisterForUpdate(ADDON_NAME .. "_Update", 100, OnUpdate)
+end
+
+---------------------------------------------------------------------------
+-- Buff tracking
+---------------------------------------------------------------------------
+
+local function BeginTracking(beginTime, endTime)
+    local now = GetFrameTimeSeconds()
+    -- Cap buff duration to RO's max (12s) to filter out non-RO Major Slayer
+    local buffDuration = endTime - beginTime
+    if buffDuration > RO_MAX_BUFF_DURATION then
+        endTime = beginTime + RO_MAX_BUFF_DURATION
+    end
+    state.buffActive      = true
+    state.buffEndTime     = endTime
+    state.cooldownEndTime = beginTime + RO_COOLDOWN_DURATION
+    state.alertFired      = false
+    state.readyShown      = false
+    StartUpdateLoop()
+end
+
+local function OnEffectChanged(_, changeType, _, effectName, unitTag,
+        beginTime, endTime, _, _, _, _, _, _, _, _, _, sourceType)
+
+    if unitTag ~= "player" then return end
+    if effectName ~= RO_BUFF_NAME then return end
+    if not isWearingRO then return end
+
+    if changeType == EFFECT_RESULT_GAINED or changeType == EFFECT_RESULT_UPDATED then
+        BeginTracking(beginTime, endTime)
+    elseif changeType == EFFECT_RESULT_FADED then
+        state.buffActive = false
+        -- cooldownEndTime was set on GAINED; keep the update loop running
+    end
+end
+
+---------------------------------------------------------------------------
+-- Scan for existing buffs (in case addon loads mid-combat)
+---------------------------------------------------------------------------
+
+local function ScanExistingBuffs()
+    if not isWearingRO then return end
+    local numBuffs = GetNumBuffs("player")
+    for i = 1, numBuffs do
+        local buffName, timeStarted, timeEnding, _, _, _,
+              _, _, _, _, _, _ = GetUnitBuffInfo("player", i)
+        if buffName == RO_BUFF_NAME then
+            BeginTracking(timeStarted, timeEnding)
+            return
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Position save on drag stop
+---------------------------------------------------------------------------
+
+local function OnMoveStop()
+    if not sv.locked then
+        local _, point, _, relPoint, offsetX, offsetY = control:GetAnchor(0)
+        sv.posX = offsetX
+        sv.posY = offsetY
+    end
+end
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
+
+local function OnSlashCommand(args)
+    local cmd = string.lower(args or "")
+    if cmd == "unlock" then
+        sv.locked = false
+        SetMovable(true)
+        d("|cFFFF00[RojoAlert]|r Indicator unlocked. Drag to reposition, then type |c00FFFF/ra lock|r.")
+    elseif cmd == "lock" then
+        sv.locked = true
+        SetMovable(false)
+        d("|cFFFF00[RojoAlert]|r Indicator locked.")
+    else
+        d("|cFFFF00[RojoAlert]|r Commands:")
+        d("  /ra unlock  - Unlock indicator for dragging")
+        d("  /ra lock    - Lock indicator in place")
+        d("  Settings available in: Settings > Addons > RojoAlert")
+    end
+end
+
+---------------------------------------------------------------------------
+-- LibAddonMenu settings
+---------------------------------------------------------------------------
+
+local function BuildSettingsMenu()
+    local LAM = LibAddonMenu2
+    if not LAM then return end
+
+    local panelData = {
+        type = "panel",
+        name = "RojoAlert",
+        displayName = "|cFF6600Rojo|cFFFFFFAlert|r",
+        author = "Chris Roberts",
+        version = "1.0.0",
+        registerForDefaults = true,
+    }
+
+    local optionsTable = {
+        {
+            type = "checkbox",
+            name = "Sound Alert",
+            tooltip = "Play a sound when the cooldown is about to expire.",
+            getFunc = function() return sv.soundEnabled end,
+            setFunc = function(value) sv.soundEnabled = value end,
+            default = defaults.soundEnabled,
+        },
+        {
+            type = "checkbox",
+            name = "Visual Alert",
+            tooltip = "Show the on-screen countdown indicator.",
+            getFunc = function() return sv.visualEnabled end,
+            setFunc = function(value)
+                sv.visualEnabled = value
+                if not value then HideDisplay() end
+            end,
+            default = defaults.visualEnabled,
+        },
+        {
+            type = "slider",
+            name = "Alert Threshold (seconds)",
+            tooltip = "How many seconds before cooldown expiry to trigger the alert.",
+            min = 1,
+            max = 10,
+            step = 1,
+            getFunc = function() return sv.alertThreshold end,
+            setFunc = function(value) sv.alertThreshold = value end,
+            default = defaults.alertThreshold,
+        },
+        {
+            type = "slider",
+            name = "Display Scale",
+            tooltip = "Scale of the on-screen indicator.",
+            min = 50,
+            max = 200,
+            step = 10,
+            getFunc = function() return sv.scale * 100 end,
+            setFunc = function(value)
+                sv.scale = value / 100
+                ApplyScale()
+            end,
+            default = defaults.scale * 100,
+        },
+        {
+            type = "checkbox",
+            name = "Lock Position",
+            tooltip = "When unlocked, you can drag the indicator to reposition it.",
+            getFunc = function() return sv.locked end,
+            setFunc = function(value)
+                sv.locked = value
+                SetMovable(not value)
+            end,
+            default = defaults.locked,
+        },
+        {
+            type = "button",
+            name = "Reset Position",
+            tooltip = "Move the indicator back to the default position.",
+            func = function()
+                sv.posX = defaults.posX
+                sv.posY = defaults.posY
+                ApplyPosition()
+            end,
+        },
+    }
+
+    LAM:RegisterAddonPanel(ADDON_NAME .. "Options", panelData)
+    LAM:RegisterOptionControls(ADDON_NAME .. "Options", optionsTable)
+end
+
+---------------------------------------------------------------------------
+-- Initialization
+---------------------------------------------------------------------------
+
+local function OnAddonLoaded(_, addonName)
+    if addonName ~= ADDON_NAME then return end
+    EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
+
+    -- Saved variables
+    sv = ZO_SavedVars:NewAccountWide("RojoAlertSavedVars", 1, nil, defaults)
+
+    -- UI references
+    control = RojoAlertIndicator
+    label   = RojoAlertIndicatorLabel
+    bg      = RojoAlertIndicatorBG
+
+    -- Apply saved settings
+    ApplyPosition()
+    ApplyScale()
+    SetMovable(not sv.locked)
+    control:SetHandler("OnMoveStop", OnMoveStop)
+
+    -- Register events
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_EFFECT_CHANGED, OnEffectChanged)
+    EVENT_MANAGER:AddFilterForEvent(ADDON_NAME, EVENT_EFFECT_CHANGED,
+        REGISTER_FILTER_UNIT_TAG, "player")
+
+    -- Re-check set when equipment changes
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Equip", EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
+        function(_, bagId)
+            if bagId == BAG_WORN then
+                CheckWearingRO()
+            end
+        end)
+
+    -- Check set and scan buffs after player loads
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "_Activate", EVENT_PLAYER_ACTIVATED,
+        function()
+            EVENT_MANAGER:UnregisterForEvent(ADDON_NAME .. "_Activate", EVENT_PLAYER_ACTIVATED)
+            CheckWearingRO()
+            ScanExistingBuffs()
+        end)
+
+    -- Slash command
+    SLASH_COMMANDS["/ra"] = OnSlashCommand
+
+    -- Settings menu
+    BuildSettingsMenu()
+end
+
+EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, OnAddonLoaded)

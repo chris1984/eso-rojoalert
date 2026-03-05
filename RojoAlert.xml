@@ -1,0 +1,20 @@
+<GuiXml>
+    <Controls>
+        <TopLevelControl name="RojoAlertIndicator" hidden="true" movable="false" mouseEnabled="false" clampedToScreen="true" layer="OVERLAY" level="10">
+            <Dimensions x="220" y="40" />
+            <Anchor point="CENTER" relativeTo="GuiRoot" relativePoint="CENTER" offsetX="0" offsetY="-200" />
+
+            <Controls>
+                <Backdrop name="$(parent)BG" centerColor="000000" edgeColor="000000">
+                    <AnchorFill />
+                    <Edge edgeSize="1" />
+                    <Alpha alpha="0.65" />
+                </Backdrop>
+
+                <Label name="$(parent)Label" font="ZoFontWinH3" horizontalAlignment="CENTER" verticalAlignment="CENTER" color="FFFFFF" text="">
+                    <AnchorFill />
+                </Label>
+            </Controls>
+        </TopLevelControl>
+    </Controls>
+</GuiXml>

@@ -1,0 +1,10 @@
+## Title: RojoAlert
+## APIVersion: 101044
+## Author: Chris Roberts
+## Version: 1.0.0
+## Description: Tracks your Roaring Opportunist set cooldown and alerts when ready to proc again.
+## SavedVariables: RojoAlertSavedVars
+## DependsOn: LibAddonMenu-2.0
+
+RojoAlert.xml
+RojoAlert.lua
