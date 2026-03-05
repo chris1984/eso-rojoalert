@@ -25,26 +25,38 @@ local SOUND_MAP = {
     ["New Notification"]          = SOUNDS.NEW_NOTIFICATION,
 }
 
--- Colors (r, g, b, a)
-local COLOR_ACTIVE    = {0.2, 1.0, 0.2, 1}  -- Green
-local COLOR_COOLDOWN  = {1.0, 0.8, 0.0, 1}  -- Yellow
-local COLOR_ALERT     = {1.0, 0.3, 0.0, 1}  -- Orange
-local COLOR_READY     = {0.0, 1.0, 1.0, 1}  -- Cyan
+-- Default colors (r, g, b, a)
+local DEFAULT_COLORS = {
+    active   = {0.2, 1.0, 0.2, 1},  -- Green
+    cooldown = {1.0, 0.8, 0.0, 1},  -- Yellow
+    alert    = {1.0, 0.3, 0.0, 1},  -- Orange
+    ready    = {0.0, 1.0, 1.0, 1},  -- Cyan
+}
 
 -- Saved variable defaults
 local defaults = {
-    posX           = 0,
-    posY           = -200,
-    locked         = true,
-    soundEnabled   = true,
-    visualEnabled  = true,
-    alertThreshold = 3,
-    scale          = 1.0,
-    alertSound     = "Champion Points Committed",
-    hideWhenSolo   = true,
-    combatOnly     = false,
+    posX            = 0,
+    posY            = -200,
+    locked          = true,
+    soundEnabled    = true,
+    visualEnabled   = true,
+    alertThreshold  = 3,
+    scale           = 1.0,
+    alertSound      = "Champion Points Committed",
+    hideWhenSolo    = true,
+    combatOnly      = false,
     showProgressBar = true,
+    colorActive     = {0.2, 1.0, 0.2, 1},
+    colorCooldown   = {1.0, 0.8, 0.0, 1},
+    colorAlert      = {1.0, 0.3, 0.0, 1},
+    colorReady      = {0.0, 1.0, 1.0, 1},
 }
+
+-- Color accessors (read from saved vars at runtime)
+local function COLOR_ACTIVE()   return sv and sv.colorActive   or DEFAULT_COLORS.active   end
+local function COLOR_COOLDOWN() return sv and sv.colorCooldown or DEFAULT_COLORS.cooldown end
+local function COLOR_ALERT()    return sv and sv.colorAlert    or DEFAULT_COLORS.alert    end
+local function COLOR_READY()    return sv and sv.colorReady    or DEFAULT_COLORS.ready    end
 
 -- Runtime state
 local sv            -- saved variables
@@ -203,12 +215,13 @@ local function OnUpdate()
         local remaining = state.buffEndTime - now
         if remaining > 0 then
             local cdRemaining = state.cooldownEndTime - now
+            local activeColor = COLOR_ACTIVE()
             if cdRemaining > 0 then
-                UpdateDisplay(string.format("RO ACTIVE: %.1fs | CD: %.1fs", remaining, cdRemaining), COLOR_ACTIVE)
+                UpdateDisplay(string.format("RO ACTIVE: %.1fs | CD: %.1fs", remaining, cdRemaining), activeColor)
             else
-                UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), COLOR_ACTIVE)
+                UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), activeColor)
             end
-            UpdateBar(remaining / state.buffDuration, COLOR_ACTIVE)
+            UpdateBar(remaining / state.buffDuration, activeColor)
             control:SetAlpha(1.0)
             return
         else
@@ -226,7 +239,7 @@ local function OnUpdate()
                 PlayAlertSound()
             end
             local inAlert = remaining <= sv.alertThreshold
-            local color = inAlert and COLOR_ALERT or COLOR_COOLDOWN
+            local color = inAlert and COLOR_ALERT() or COLOR_COOLDOWN()
             UpdateDisplay(string.format("RO CD: %.1fs", remaining), color)
             -- Cooldown bar drains from the post-buff portion only
             local cdOnly = state.cooldownDuration - state.buffDuration
@@ -246,7 +259,7 @@ local function OnUpdate()
         state.cooldownEndTime = 0
         if not state.readyShown then
             state.readyShown = true
-            UpdateDisplay("RO: READY!", COLOR_READY)
+            UpdateDisplay("RO: READY!", COLOR_READY())
             HideBar()
             PlayAlertSound()
             zo_callLater(function()
@@ -492,6 +505,46 @@ local function BuildSettingsMenu()
                 ApplyScale()
             end,
             default = defaults.scale * 100,
+        },
+        {
+            type = "header",
+            name = "Colors",
+        },
+        {
+            type = "colorpicker",
+            name = "Active Color",
+            tooltip = "Color of the indicator while the buff is active.",
+            getFunc = function() return unpack(sv.colorActive) end,
+            setFunc = function(r, g, b, a) sv.colorActive = {r, g, b, a} end,
+            default = ZO_ColorDef:New(unpack(defaults.colorActive)),
+        },
+        {
+            type = "colorpicker",
+            name = "Cooldown Color",
+            tooltip = "Color of the indicator during cooldown.",
+            getFunc = function() return unpack(sv.colorCooldown) end,
+            setFunc = function(r, g, b, a) sv.colorCooldown = {r, g, b, a} end,
+            default = ZO_ColorDef:New(unpack(defaults.colorCooldown)),
+        },
+        {
+            type = "colorpicker",
+            name = "Alert Color",
+            tooltip = "Color of the indicator when cooldown is near expiry.",
+            getFunc = function() return unpack(sv.colorAlert) end,
+            setFunc = function(r, g, b, a) sv.colorAlert = {r, g, b, a} end,
+            default = ZO_ColorDef:New(unpack(defaults.colorAlert)),
+        },
+        {
+            type = "colorpicker",
+            name = "Ready Color",
+            tooltip = "Color of the indicator when cooldown has expired and set is ready.",
+            getFunc = function() return unpack(sv.colorReady) end,
+            setFunc = function(r, g, b, a) sv.colorReady = {r, g, b, a} end,
+            default = ZO_ColorDef:New(unpack(defaults.colorReady)),
+        },
+        {
+            type = "header",
+            name = "Position",
         },
         {
             type = "checkbox",
