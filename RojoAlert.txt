@@ -1,5 +1,5 @@
 ## Title: RojoAlert
-## APIVersion: 101044
+i## APIVersion: 101048
 ## Author: Chris Roberts
 ## Version: 1.0.0
 ## Description: Tracks your Roaring Opportunist set cooldown and alerts when ready to proc again.
