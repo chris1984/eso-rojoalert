@@ -1,7 +1,7 @@
 <GuiXml>
     <Controls>
         <TopLevelControl name="RojoAlertIndicator" hidden="true" movable="false" mouseEnabled="false" clampedToScreen="true" layer="OVERLAY" level="10">
-            <Dimensions x="300" y="40" />
+            <Dimensions x="300" y="48" />
             <Anchor point="CENTER" relativeTo="GuiRoot" relativePoint="CENTER" offsetX="0" offsetY="-200" />
 
             <Controls>
@@ -12,8 +12,18 @@
                 </Backdrop>
 
                 <Label name="$(parent)Label" font="ZoFontWinH3" horizontalAlignment="CENTER" verticalAlignment="CENTER" color="FFFFFF" text="">
-                    <AnchorFill />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)" relativePoint="TOPLEFT" offsetX="4" offsetY="2" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)" relativePoint="TOPRIGHT" offsetX="-4" offsetY="2" />
+                    <Dimensions y="34" />
                 </Label>
+
+                <!-- Progress bar at the bottom -->
+                <StatusBar name="$(parent)Bar" textureFile="EsoUI/Art/Miscellaneous/progressbar_genericfill.dds" hidden="true">
+                    <Anchor point="BOTTOMLEFT" relativeTo="$(parent)" relativePoint="BOTTOMLEFT" offsetX="4" offsetY="-3" />
+                    <Anchor point="BOTTOMRIGHT" relativeTo="$(parent)" relativePoint="BOTTOMRIGHT" offsetX="-4" offsetY="-3" />
+                    <Dimensions y="6" />
+                    <BarAlignment textureAlign="LEFT" />
+                </StatusBar>
             </Controls>
         </TopLevelControl>
     </Controls>

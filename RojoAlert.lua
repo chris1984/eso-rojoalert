@@ -43,6 +43,7 @@ local defaults = {
     alertSound     = "Champion Points Committed",
     hideWhenSolo   = true,
     combatOnly     = false,
+    showProgressBar = true,
 }
 
 -- Runtime state
@@ -50,6 +51,7 @@ local sv            -- saved variables
 local control       -- top-level UI control
 local label         -- text label
 local bg            -- backdrop
+local bar           -- progress bar
 
 local isWearingRO = false
 local isInGroup   = false
@@ -57,11 +59,13 @@ local isInCombat  = false
 local isTestMode  = false
 
 local state = {
-    buffActive     = false,
-    buffEndTime    = 0,
-    cooldownEndTime = 0,
-    alertFired     = false,
-    readyShown     = false,
+    buffActive       = false,
+    buffEndTime      = 0,
+    buffDuration     = 0,
+    cooldownEndTime  = 0,
+    cooldownDuration = 0,
+    alertFired       = false,
+    readyShown       = false,
 }
 
 ---------------------------------------------------------------------------
@@ -135,6 +139,7 @@ end
 local function HideDisplay()
     control:SetHidden(true)
     control:SetAlpha(1.0)
+    if bar then bar:SetHidden(true) end
 end
 
 ---------------------------------------------------------------------------
@@ -150,6 +155,25 @@ local function GetPulseAlpha()
     -- Oscillate between min and max alpha
     local range = PULSE_MAX_ALPHA - PULSE_MIN_ALPHA
     return PULSE_MIN_ALPHA + (math.sin(t) * 0.5 + 0.5) * range
+end
+
+---------------------------------------------------------------------------
+-- Progress bar
+---------------------------------------------------------------------------
+
+local function UpdateBar(fraction, color)
+    if not sv.showProgressBar then
+        bar:SetHidden(true)
+        return
+    end
+    bar:SetHidden(false)
+    bar:SetMinMax(0, 1)
+    bar:SetValue(fraction)
+    bar:SetColor(unpack(color))
+end
+
+local function HideBar()
+    bar:SetHidden(true)
 end
 
 ---------------------------------------------------------------------------
@@ -184,6 +208,7 @@ local function OnUpdate()
             else
                 UpdateDisplay(string.format("RO ACTIVE: %.1fs", remaining), COLOR_ACTIVE)
             end
+            UpdateBar(remaining / state.buffDuration, COLOR_ACTIVE)
             control:SetAlpha(1.0)
             return
         else
@@ -203,6 +228,11 @@ local function OnUpdate()
             local inAlert = remaining <= sv.alertThreshold
             local color = inAlert and COLOR_ALERT or COLOR_COOLDOWN
             UpdateDisplay(string.format("RO CD: %.1fs", remaining), color)
+            -- Cooldown bar drains from the post-buff portion only
+            local cdOnly = state.cooldownDuration - state.buffDuration
+            if cdOnly > 0 then
+                UpdateBar(remaining / cdOnly, color)
+            end
             -- Pulse the control alpha during alert phase
             if inAlert then
                 control:SetAlpha(GetPulseAlpha())
@@ -217,6 +247,7 @@ local function OnUpdate()
         if not state.readyShown then
             state.readyShown = true
             UpdateDisplay("RO: READY!", COLOR_READY)
+            HideBar()
             PlayAlertSound()
             zo_callLater(function()
                 if state.cooldownEndTime == 0 and not state.buffActive then
@@ -244,11 +275,13 @@ local function BeginTracking(beginTime, endTime)
     if buffDuration > RO_MAX_BUFF_DURATION then
         endTime = beginTime + RO_MAX_BUFF_DURATION
     end
-    state.buffActive      = true
-    state.buffEndTime     = endTime
-    state.cooldownEndTime = beginTime + RO_COOLDOWN_DURATION
-    state.alertFired      = false
-    state.readyShown      = false
+    state.buffActive       = true
+    state.buffEndTime      = endTime
+    state.buffDuration     = endTime - beginTime
+    state.cooldownEndTime  = beginTime + RO_COOLDOWN_DURATION
+    state.cooldownDuration = RO_COOLDOWN_DURATION
+    state.alertFired       = false
+    state.readyShown       = false
     StartUpdateLoop()
 end
 
@@ -312,11 +345,13 @@ local function RunTestMode()
     d("|cFFFF00[RojoAlert]|r Test mode started - simulating a full proc cycle.")
 
     local now = GetFrameTimeSeconds()
-    state.buffActive      = true
-    state.buffEndTime     = now + TEST_BUFF_DURATION
-    state.cooldownEndTime = now + TEST_CD_DURATION
-    state.alertFired      = false
-    state.readyShown      = false
+    state.buffActive       = true
+    state.buffEndTime      = now + TEST_BUFF_DURATION
+    state.buffDuration     = TEST_BUFF_DURATION
+    state.cooldownEndTime  = now + TEST_CD_DURATION
+    state.cooldownDuration = TEST_CD_DURATION
+    state.alertFired       = false
+    state.readyShown       = false
     StartUpdateLoop()
 
     -- End test mode after cycle completes + ready display time
@@ -402,6 +437,14 @@ local function BuildSettingsMenu()
                 if not value then HideDisplay() end
             end,
             default = defaults.visualEnabled,
+        },
+        {
+            type = "checkbox",
+            name = "Show Progress Bar",
+            tooltip = "Show a colored progress bar beneath the text that drains as the timer counts down.",
+            getFunc = function() return sv.showProgressBar end,
+            setFunc = function(value) sv.showProgressBar = value end,
+            default = defaults.showProgressBar,
         },
         {
             type = "checkbox",
@@ -492,6 +535,7 @@ local function OnAddonLoaded(_, addonName)
     control = RojoAlertIndicator
     label   = RojoAlertIndicatorLabel
     bg      = RojoAlertIndicatorBG
+    bar     = RojoAlertIndicatorBar
 
     -- Apply saved settings
     ApplyPosition()
